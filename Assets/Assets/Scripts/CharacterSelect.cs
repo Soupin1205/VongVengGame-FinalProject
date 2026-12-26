@@ -2,20 +2,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Lets the player pick a character before the game starts.
-// Put it on PlayerArmature. Fill the list in the Inspector.
+// Put it on PlayerArmature. Fill the list in the Inspector, or leave it empty.
 public class CharacterSelect : MonoBehaviour
 {
     [System.Serializable]
     public class Choice
     {
         public string displayName = "Character";
-        public GameObject[] parts;   // the model (for the robot: Geometry and Skeleton)
+        public GameObject[] parts;   // the model
         public Avatar avatar;        // leave empty: it is read from the model
     }
 
     public Animator playerAnimator;   // the Animator on PlayerArmature
     public Choice[] choices;
-    public float characterHeight = 1.8f;   // in meters; the robot is about this tall
+    public float characterHeight = 1.8f;   // in meters
 
     int index;
     bool choosing = true;
@@ -23,7 +23,7 @@ public class CharacterSelect : MonoBehaviour
     Quaternion startRotation;
     Transform cameraRoot;
     Quaternion cameraRotation;
-    Avatar robotAvatar;
+    Avatar defaultAvatar;
     Texture2D white;
 
     void Start()
@@ -36,8 +36,14 @@ public class CharacterSelect : MonoBehaviour
             return;
         }
 
+        HideRobot();
+
         // an empty list is filled automatically from the models inside PlayerArmature
         if (choices == null || choices.Length == 0) choices = AutoFill();
+
+        // drop any Robot entry that is still saved in the Inspector list
+        choices = System.Array.FindAll(choices, c => c.displayName != "Robot");
+
         if (choices.Length == 0)
         {
             Debug.LogError("CharacterSelect: no characters found. Drag the character models onto PlayerArmature in the Hierarchy.");
@@ -60,18 +66,17 @@ public class CharacterSelect : MonoBehaviour
             }
         }
 
-        // put every added model exactly on the player (the robot's own parts are left alone)
+        // put every model exactly on the player
         foreach (Choice c in choices)
             foreach (GameObject part in c.parts)
             {
-                if (part.name == "Geometry" || part.name == "Skeleton" || part.transform.parent != playerAnimator.transform) continue;
-                Debug.Log(part.name + " was at local position " + part.transform.localPosition + ", moved to 0, 0, 0");
+                if (part.transform.parent != playerAnimator.transform) continue;
                 part.transform.localPosition = Vector3.zero;
                 part.transform.localRotation = Quaternion.identity;
                 SetHeight(part);
             }
 
-        robotAvatar = playerAnimator.avatar;
+        defaultAvatar = playerAnimator.avatar;
         startRotation = playerAnimator.transform.rotation;
         cameraRoot = playerAnimator.transform.Find("PlayerCameraRoot");
         if (cameraRoot != null) cameraRotation = cameraRoot.rotation;
@@ -80,11 +85,8 @@ public class CharacterSelect : MonoBehaviour
             if (m.GetType().Name == "ThirdPersonController") controller = m;
 
         // read each model's avatar, then switch the model's own Animator off
-        for (int i = 0; i < choices.Length; i++)
+        foreach (Choice c in choices)
         {
-            Choice c = choices[i];
-            if (c.parts == null || c.parts.Length == 0) continue;
-
             Animator own = c.parts[0].GetComponent<Animator>();
             if (own != null && own != playerAnimator)
             {
@@ -93,20 +95,21 @@ public class CharacterSelect : MonoBehaviour
             }
             if (c.avatar == null)
             {
-                if (i > 0) Debug.LogError(c.displayName + ": set the model's Rig to Humanoid (Rig tab, Animation Type, Apply).");
-                c.avatar = robotAvatar;
+                Debug.LogError(c.displayName + ": set the model's Rig to Humanoid (Rig tab, Animation Type, Apply).");
+                c.avatar = defaultAvatar;
             }
         }
 
         foreach (Choice c in choices)   // turn old pink materials into URP materials, keeping the pictures
             foreach (GameObject part in c.parts)
-                if (part != null) FixMaterials(part);
+                FixMaterials(part);
 
         white = new Texture2D(1, 1);
         white.SetPixel(0, 0, Color.white);
         white.Apply();
 
-        index = Mathf.Clamp(PlayerPrefs.GetInt("character", 0), 0, choices.Length - 1);
+        // a new save key, because the old saved numbers included the Robot
+        index = Mathf.Clamp(PlayerPrefs.GetInt("explorer", 0), 0, choices.Length - 1);
         Apply(index);
         playerAnimator.transform.Rotate(0, 180f, 0);   // face the camera
         if (cameraRoot != null) cameraRoot.rotation = cameraRotation;
@@ -115,6 +118,14 @@ public class CharacterSelect : MonoBehaviour
         if (controller != null) controller.enabled = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+    }
+
+    // switches off the Starter Assets robot
+    void HideRobot()
+    {
+        foreach (Transform child in playerAnimator.transform)
+            if (child.name == "Geometry" || child.name == "Skeleton")
+                child.gameObject.SetActive(false);
     }
 
     // scales a model up or down until it is characterHeight tall
@@ -154,7 +165,7 @@ public class CharacterSelect : MonoBehaviour
                     m.SetTexture("_BumpMap", old.GetTexture("_BumpMap"));
                     m.EnableKeyword("_NORMALMAP");
                 }
-                m.SetFloat("_Smoothness", 0.2f);
+                m.SetFloat("_Smoothness", 0.05f);   // low shine
                 mats[i] = m;
                 changed = true;
             }
@@ -165,26 +176,16 @@ public class CharacterSelect : MonoBehaviour
     Choice[] AutoFill()
     {
         List<Choice> list = new List<Choice>();
-        List<GameObject> robot = new List<GameObject>();
 
         foreach (Transform child in playerAnimator.transform)
         {
-            if (child.name == "Geometry" || child.name == "Skeleton") { robot.Add(child.gameObject); continue; }
-            if (child.name == "PlayerCameraRoot") continue;
+            if (child.name == "Geometry" || child.name == "Skeleton" || child.name == "PlayerCameraRoot") continue;
             if (child.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) continue;
 
             Choice c = new Choice();
             c.displayName = child.name.Replace("_", " ");
             c.parts = new GameObject[] { child.gameObject };
             list.Add(c);
-        }
-
-        if (robot.Count > 0)
-        {
-            Choice r = new Choice();
-            r.displayName = "Robot";
-            r.parts = robot.ToArray();
-            list.Insert(0, r);
         }
         return list.ToArray();
     }
@@ -204,7 +205,7 @@ public class CharacterSelect : MonoBehaviour
     void Begin()
     {
         choosing = false;
-        PlayerPrefs.SetInt("character", index);
+        PlayerPrefs.SetInt("explorer", index);
         PlayerPrefs.Save();
         playerAnimator.transform.rotation = startRotation;
         if (cameraRoot != null) cameraRoot.rotation = cameraRotation;
