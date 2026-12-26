@@ -18,6 +18,9 @@ public class Adventure : MonoBehaviour
     Transform player, sweeper, hammer, rune, portal;
     Material templeMat;
     Transform keyFlame, portalRing;
+    GameObject gateObject;
+    float nextGateHint;
+    bool allFoundHint;
     readonly List<Transform> waveJets = new List<Transform>();
     readonly List<Vector3> waveBase = new List<Vector3>();
     readonly List<float> waveDelay = new List<float>();
@@ -38,6 +41,7 @@ public class Adventure : MonoBehaviour
     void Start()
     {
         player = GameObject.FindWithTag("Player").transform;
+        gateObject = GameObject.Find("Gate_Final");
         GameObject sample = GameObject.Find("Block1");
         if (sample != null) templeMat = sample.GetComponent<Renderer>().sharedMaterial;
         Say("Find the glowing hammer in the courtyard. Press E near things.");
@@ -140,11 +144,13 @@ public class Adventure : MonoBehaviour
         Vector3 hidden = corners[Random.Range(0, 4)] * 1.75f;
         rune = Make(PrimitiveType.Cube, room + hidden + Vector3.up * 0.8f, Vector3.one * 0.45f, Color.cyan, true);
 
-        for (int i = 0; i < 4; i++)   // the secret order, never the same color twice in a row
+        for (int i = 0; i < 4; i++) order.Add(i);   // every color exactly once
+        for (int i = order.Count - 1; i > 0; i--)   // then shuffle them
         {
-            int next = Random.Range(0, 4);
-            while (i > 0 && next == order[i - 1]) next = Random.Range(0, 4);
-            order.Add(next);
+            int j = Random.Range(0, i + 1);
+            int swap = order[i];
+            order[i] = order[j];
+            order[j] = swap;
         }
     }
 
@@ -203,6 +209,32 @@ public class Adventure : MonoBehaviour
             Hit(6, "Burned! Jump over the fire.");
 
         UpdateGauntlet();
+        CheckWin();
+    }
+
+    // ---------- win: reach the final gate with every artifact ----------
+    void CheckWin()
+    {
+        GameManager game = GameManager.Instance;
+        if (game == null || game.Won || game.Lost) return;
+
+        if (!allFoundHint && game.Artifacts >= game.artifactsNeeded)
+        {
+            allFoundHint = true;
+            Say("You have everything! Run to the final gate!");
+        }
+
+        if (gateObject == null) return;
+        Vector3 gap = player.position - gateObject.transform.position;
+        if (Mathf.Abs(gap.x) < 5f && Mathf.Abs(gap.z) < 5f && Mathf.Abs(gap.y) < 6f)
+        {
+            if (game.Artifacts >= game.artifactsNeeded) game.Win();
+            else if (Time.time > nextGateHint)
+            {
+                nextGateHint = Time.time + 4f;
+                Say("The gate is sealed. You need all " + game.artifactsNeeded + " artifacts!");
+            }
+        }
     }
 
     // ---------- the last room: waves of fire ----------

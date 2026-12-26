@@ -9,11 +9,14 @@ public class RedLightGreenLight : MonoBehaviour
     public Transform statue;      // BigGuardian
     public float areaSize = 15f;  // half width of the room
 
-    bool isRed;
+    bool isRed, calmed, hadIdol;
+    GameObject idol;
     Vector3 lastPosition;
 
     void Start()
     {
+        idol = GameObject.Find("Guardian Statue");
+        hadIdol = idol != null;
         lastPosition = player.position;
         StartCoroutine(ChangeLight());
     }
@@ -41,6 +44,18 @@ public class RedLightGreenLight : MonoBehaviour
 
     void LateUpdate()
     {
+        // once the small gold statue is taken, the big guardian goes to sleep and the way is free
+        if (hadIdol && idol == null && !calmed)
+        {
+            calmed = true;
+            StopAllCoroutines();
+            isRed = false;
+            eyeLight.color = Color.green;
+            statue.rotation = Quaternion.Euler(0, -90, 0);
+            if (GameManager.Instance != null) GameManager.Instance.Say("The guardian sleeps. Run to the final gate!");
+        }
+        if (calmed) return;
+
         Vector3 move = player.position - lastPosition;
         move.y = 0;
         float speed = move.magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
