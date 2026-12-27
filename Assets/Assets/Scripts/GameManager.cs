@@ -49,6 +49,7 @@ public class GameManager : MonoBehaviour
     {
         if (Won || Lost) return;
         Health = Mathf.Max(0, Health - amount);
+        BestTime.Hurt();   // no "Perfect run" after damage
         flashUntil = Time.unscaledTime + 0.35f;
         if (Health == 0) Lose();
     }
@@ -63,6 +64,7 @@ public class GameManager : MonoBehaviour
     {
         if (Won || Lost) return;
         Won = true;
+        BestTime.Win();    // save and show the time and stars
         Time.timeScale = 0f;
     }
 
