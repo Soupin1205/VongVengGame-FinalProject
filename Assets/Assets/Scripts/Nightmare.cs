@@ -175,6 +175,7 @@ public class Nightmare : MonoBehaviour
             yield return null;
         }
         rock.position = to;
+        GameSounds.RockLanded();
 
         Vector3 gap = player.position - spot;
         gap.y = 0;
